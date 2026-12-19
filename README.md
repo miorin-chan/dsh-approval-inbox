@@ -2,8 +2,7 @@
 
 [简体中文](README.zh.md)
 
-Collects pending tool approvals across sessions and publishes them into **Activity hub** (`@miorin/dsh-activity-hub`)
-for inline review without losing your current draft.
+Collects tool approvals, questions and plan reviews across sessions in **Activity hub** (`@miorin/dsh-activity-hub`).
 
 Built for DeepSeek Harness Web `0.3.0-rc.4`. Requires `@miorin/dsh-activity-hub` (installed together
 in **List Modular Improvement Plan**) alongside the built-in approval and sidebar plugins.
@@ -13,8 +12,11 @@ In **Plugins** > **Add plugin**, choose this directory or use `install_bundle` f
 The bundle appears as **Approval inbox**.
 Disable it in **Plugins** to unload it.
 
-When **Activity hub** is active, pending approvals appear in the hub list with an **Approval** tag and warning dot.
-Select one request to open the anchored review panel and choose **Reject** or **Allow once**,
+Select **Question** or **Plan review** to open the original session and use its native card.
+Each session contributes its current actionable request, with one row per question batch.
+Hidden cards and read-only answer history stay out of the pending count.
+
+Select **Approval** to open the anchored review panel and choose **Reject** or **Allow once**,
 or press **Esc** to leave it pending.
 You can keep typing while the current session waits;
 a compact disclosure below the editor opens the native approval card.

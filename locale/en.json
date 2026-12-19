@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Approval inbox",
-    "description": "Publishes pending tool requests from sessions visible in this browser into Activity hub for inline review. Reject a request or allow it once.",
+    "description": "Review tool requests in Activity hub and open questions or plan reviews in their original sessions.",
     "detail": "docs/DETAIL.md"
   }
 }

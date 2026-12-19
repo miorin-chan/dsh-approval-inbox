@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Caixa de aprovações",
-    "description": "Publica na Central de atividades as solicitações de ferramentas pendentes visíveis neste navegador para rejeitá-las ou permiti-las uma vez.",
+    "description": "Analise solicitações de ferramentas na Central de atividades e abra perguntas ou revisões de planos na sessão de origem.",
     "detail": "docs/DETAIL.md"
   }
 }

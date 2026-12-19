@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Freigaben in der Seitenleiste",
-    "description": "Stellt ausstehende Tool-Anfragen aus den in diesem Browser sichtbaren Sitzungen in der Aktivitätszentrale zur direkten Prüfung bereit. Ablehnen oder einmal zulassen.",
+    "description": "Tool-Anfragen in der Aktivitätszentrale prüfen und Fragen oder Planprüfungen in der ursprünglichen Sitzung öffnen.",
     "detail": "docs/DETAIL.md"
   }
 }

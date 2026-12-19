@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Bandeja de aprobaciones",
-    "description": "Publica en el Centro de actividad las solicitudes de herramientas pendientes visibles en este navegador para rechazarlas o permitirlas una vez.",
+    "description": "Revisa solicitudes de herramientas en el Centro de actividad y abre preguntas o revisiones de planes en la sesión de origen.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Demandes d’approbation",
-    "description": "Publie dans le Centre d’activité les demandes d’outils en attente visibles sur ce navigateur pour les rejeter ou les autoriser une fois.",
+    "description": "Traitez les demandes d’outils dans le Centre d’activité et ouvrez les questions ou les plans à examiner dans leur session d’origine.",
     "detail": "docs/DETAIL.md"
   }
 }

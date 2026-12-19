@@ -4,6 +4,8 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { extractMarkdownPlainText } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { PendingQuestion } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
@@ -50,12 +52,18 @@ function formatAge(t: TranslateNS<typeof NS>, since: number, now: number): strin
   return t('hours', { count: Math.floor(minutes / 60) })
 }
 
-function createApprovalFeed(
+// The hub breaks equal timestamps by string key. Preserve FIFO even across 9 → 10.
+function rowId(entry: Entry): string {
+  return String(entry.id).padStart(16, '0')
+}
+
+function createInteractionFeed(
   ctx: Context,
   inbox: Inbox,
   selection: ReadableSource<ActiveReview | undefined>,
 ): ReadableSource<readonly ActivityItem[]> & { dispose(): void } {
   const listeners = new Set<() => void>()
+  const titles = new WeakMap<PendingQuestion, string>()
   let snapshot: readonly ActivityItem[] = []
   let timer: ReturnType<typeof setInterval> | undefined
 
@@ -79,18 +87,34 @@ function createApprovalFeed(
     snapshot = rows.map((entry: Entry): ActivityItem => {
       const { request: p, receipt } = entry
       if (!receipt) pendingCount += 1
-      const title = reason(ctx, p)
       const sessionTitle = sessions.byId[p.sessionId]?.displayTitle || p.sessionId
+      const common = {
+        id: rowId(entry), subtitle: sessionTitle, timestamp: entry.since, urgency: 'attention',
+      } as const
+      if (p.kind !== 'approval') {
+        const plan = p.kind === 'plan-review'
+        const kindLabel = t(plan ? 'planTag' : 'questionTag')
+        let title = titles.get(p)
+        if (title === undefined) {
+          const first = p.questions[0]
+          const heading = plan && first.detail ? extractMarkdownPlainText(first.detail, { mode: 'first-line' }) : ''
+          title = heading || first.question.trim() || first.header?.trim() || ''
+          titles.set(p, title)
+        }
+        return {
+          ...common, title: title || kindLabel, kindLabel, tone: 'warn', interactive: true,
+          meta: formatAge(t, entry.since, now),
+          tooltip: `${title || kindLabel}\n${t('openSession')} · ${sessionTitle}`,
+        }
+      }
+      const title = reason(ctx, p)
       const outcome = receipt === 'allowed-once' ? t('allowed') : t('rejected')
       return {
-        id: String(entry.id),
+        ...common,
         title,
         kindLabel: t('kindTag'),
-        subtitle: sessionTitle,
         meta: receipt ? outcome : formatAge(t, entry.since, now),
-        urgency: 'attention',
         tone: receipt === 'allowed-once' ? 'success' : receipt === 'rejected' ? 'error' : 'warn',
-        timestamp: entry.since,
         interactive: receipt === undefined,
         active: activeId === entry.id,
         receipt: receipt === 'allowed-once' ? 'success' : receipt === 'rejected' ? 'error' : undefined,
@@ -116,6 +140,7 @@ function createApprovalFeed(
     },
     dispose() {
       syncTimer(false)
+      snapshot = []
       unsubInbox()
       unsubSessions()
       unsubLocale()
@@ -127,9 +152,6 @@ function createApprovalFeed(
 
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
-
-  const inbox = createInbox(ctx.uiSession.pendingInteractions)
-  ctx.effect(() => () => inbox.dispose(), `${NS}: inbox`)
 
   const hubAvailable = createStateSource(false)
   ctx.effect(() => () => hubAvailable.dispose(), `${NS}: hub availability`)
@@ -172,7 +194,8 @@ export function apply(ctx: Context): void {
       const selection = createStateSource<ActiveReview | undefined>(undefined)
       const keepMounted = createStateSource(false)
       const unsubKeep = selection.subscribe(() => keepMounted.set(selection.getSnapshot() !== undefined))
-      const feed = createApprovalFeed(ctx, inbox, selection)
+      const inbox = createInbox(ctx.uiSession.pendingInteractions)
+      const feed = createInteractionFeed(ctx, inbox, selection)
 
       // Only intercept conversation.composer while Activity hub is live, so disabling
       // or omitting Activity hub cleanly falls back to DSH's native approval card.
@@ -189,11 +212,16 @@ export function apply(ctx: Context): void {
         subscribeWhen: 'always',
         items: feed,
         keepMounted,
-        onActivate(itemId, { rowElement, event }) {
+        onActivate(itemId, { rowElement, event, closePopover }) {
           if (selection.getSnapshot() !== undefined) return
-          const entry = inbox.getSnapshot().find(row => String(row.id) === itemId)
+          const entry = inbox.getSnapshot().find(row => rowId(row) === itemId)
           if (!entry || entry.receipt || !inbox.current(entry.request)) return
           const p = entry.request
+          if (p.kind !== 'approval') {
+            closePopover()
+            ctx.uiWorkspace.openSession(p.sessionId)
+            return
+          }
           const name = ctx.sessions.list.getSnapshot().byId[p.sessionId]?.displayTitle || p.sessionId
           const workspace = ctx.workspaces.list.getSnapshot().items.find(w => w.sessionIds.includes(p.sessionId))?.title
           selection.set({
@@ -223,6 +251,7 @@ export function apply(ctx: Context): void {
         selection.set(undefined)
         unsubKeep()
         feed.dispose()
+        inbox.dispose()
         keepMounted.dispose()
         selection.dispose()
         hubAvailable.set(false)
