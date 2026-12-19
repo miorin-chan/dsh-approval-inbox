@@ -24,7 +24,7 @@ export interface ActiveReview extends Selection {
 export function CurrentApproval({ ctx, t, matched: p, renderFactorySlot, inbox }:
   PropsLocale<typeof NS> & PropsRenderFactories & { ctx: Context, inbox: Inbox, matched: Request }) {
   const open = useSyncExternalStore(inbox.subscribe, () => inbox.nativeOpen(p))
-  return <ComposerNotice label={open ? t('close') : t('inbox')} summary={p.toolName}
+  return <ComposerNotice key={p.key} label={open ? t('close') : t('inbox')} summary={p.toolName}
     expanded={open} onToggle={next => inbox.showNative(p, next)}>
     {open && renderFactorySlot('conversation.approval.card', {
       requestKey: p.key, title: reason(ctx, p), callId: p.callId,
