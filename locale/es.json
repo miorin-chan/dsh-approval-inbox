@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Bandeja de aprobaciones",
+    "description": "Abre «Aprobaciones» en la barra lateral para revisar las solicitudes de herramientas pendientes de las sesiones visibles en este navegador. Puedes rechazar cada solicitud o permitirla una vez.",
+    "detail": "docs/DETAIL.md"
+  }
+}

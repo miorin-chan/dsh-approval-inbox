@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Caixa de aprovações",
+    "description": "Abra “Aprovações” na barra lateral para ver as solicitações de ferramentas pendentes nas sessões visíveis neste navegador. Você pode rejeitar cada solicitação ou permitir o uso uma vez.",
+    "detail": "docs/DETAIL.md"
+  }
+}

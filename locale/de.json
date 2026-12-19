@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Freigaben in der Seitenleiste",
+    "description": "Unter „Freigaben“ in der Seitenleiste siehst du ausstehende Tool-Anfragen aus den in diesem Browser sichtbaren Sitzungen. Du kannst jede Anfrage ablehnen oder einmal zulassen.",
+    "detail": "docs/DETAIL.md"
+  }
+}

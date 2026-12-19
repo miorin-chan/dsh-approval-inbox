@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Approval inbox",
+    "description": "Open Approvals in the sidebar to review pending tool requests from sessions visible in this browser. Reject a request or allow it once.",
+    "detail": "docs/DETAIL.md"
+  }
+}
