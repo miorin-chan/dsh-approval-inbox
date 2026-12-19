@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Demandes d’approbation",
-    "description": "Dans la barre latérale, ouvrez « Approbations » pour consulter les demandes d’outils en attente dans les sessions visibles sur ce navigateur. Vous pouvez rejeter chaque demande ou l’autoriser une fois.",
+    "description": "Publie dans le Centre d’activité les demandes d’outils en attente visibles sur ce navigateur pour les rejeter ou les autoriser une fois.",
     "detail": "docs/DETAIL.md"
   }
 }

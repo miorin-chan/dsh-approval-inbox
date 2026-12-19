@@ -95,6 +95,7 @@ test('only intercepts composer while Activity hub is live, with 8 locales and sy
   })
 
   const { select } = slots.get('conversation.composer').opts
+  assert.equal(slots.has('plugins.bundle.config'), false)
   const p = request('a')
   assert.equal(select({ pendingInteraction: p }), p)
   assert.equal(select({ pendingInteraction: { kind: 'question' } }), null)
@@ -114,6 +115,7 @@ test('only intercepts composer while Activity hub is live, with 8 locales and sy
   // Disposing the hub scope immediately restores native composer approval cards.
   for (const dispose of hubEffects.reverse()) dispose()
   assert.equal(slots.has('conversation.composer'), false)
+  assert.equal(slots.has('plugins.bundle.config'), true)
   assert.equal(registeredSources.size, 0)
 
   for (const dispose of effects.reverse()) dispose()

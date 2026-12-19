@@ -134,13 +134,34 @@ export function apply(ctx: Context): void {
   const hubAvailable = createStateSource(false)
   ctx.effect(() => () => hubAvailable.dispose(), `${NS}: hub availability`)
 
-  ctx.effect(() => ctx.slots.inject(CONFIG_SLOT, () => ctx.slots.register({
-    name: CONFIG_SLOT,
-    key: PACKAGE_NAME,
-    locale: NS,
-  }, ({ view, t }) => view === 'page'
-    ? createElement(HubNotice, { t, hubAvailable })
-    : null)), `${NS}: detail notice`)
+  // Mount the setup notice only while Activity hub is absent, so List Atlas
+  // hides any empty settings disclosure chevron on this member when connected.
+  let stopNotice: (() => void) | undefined
+  const syncNotice = (): void => {
+    const connected = hubAvailable.getSnapshot()
+    if (!connected && stopNotice === undefined) {
+      stopNotice = ctx.slots.inject(CONFIG_SLOT, () => ctx.slots.register({
+        name: CONFIG_SLOT,
+        key: PACKAGE_NAME,
+        locale: NS,
+      }, ({ view, t }) => view === 'page'
+        ? createElement(HubNotice, { t, hubAvailable })
+        : null))
+    } else if (connected && stopNotice !== undefined) {
+      const dispose = stopNotice
+      stopNotice = undefined
+      dispose()
+    }
+  }
+  ctx.effect(() => {
+    const unsub = hubAvailable.subscribe(syncNotice)
+    syncNotice()
+    return () => {
+      unsub()
+      stopNotice?.()
+      stopNotice = undefined
+    }
+  }, `${NS}: detail notice`)
 
   ctx.inject([ACTIVITY_HUB_SERVICE] as never, (scope: Context) => {
     const candidate: unknown = scope.get(ACTIVITY_HUB_SERVICE as never)
