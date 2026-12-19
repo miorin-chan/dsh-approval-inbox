@@ -51,6 +51,7 @@ export interface SidebarActivityHubV1 {
   readonly version: 1
   readonly surface: ReadableSource<{ readonly wide: boolean, readonly popoverOpen: boolean, readonly listVisible: boolean }>
   registerSource(source: ActivitySource): () => void
+  registerConditionalSource?(source: ActivitySource, suppressedBy: readonly string[]): () => void
 }
 
 export function isActivityHubV1(value: unknown): value is SidebarActivityHubV1 {

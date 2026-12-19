@@ -1,67 +1,34 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { PendingApproval, ApprovalDecision } from '@deepseek-ai/dsh-client-ui-approval/client'
-import type { PendingQuestion } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SessionEventWindow } from '@deepseek-ai/dsh-api-session-controller/client'
 
 export type Request = PendingApproval
 export type Decision = Extract<ApprovalDecision, 'allowed-once' | 'rejected'>
-type Interaction = Request | PendingQuestion
-export type Entry = { id: number, request: Interaction, since: number, receipt?: Decision }
+export type Entry = { id: number, request: Request, since: number, receipt?: Decision }
 type Pending = Context['uiSession']['pendingInteractions']
 
-function answerable(p: Interaction): boolean {
-  if (p.kind === 'approval') return p.answerable
-  const { closed, channel } = p.getSnapshot()
-  return !closed && p.review === undefined && (channel === 'waterfall' || channel === 'rpc')
-}
-
 /** Keys can be reused by a new client generation. Only the exact selected object may answer. */
-export function createInbox(source: Pending) {
-  let sequence = 0
+export function createInbox(source: Pending, nextId: () => number = counter()) {
   let rows: Entry[] = []
   let disposed = false
   const listeners = new Set<() => void>()
   const held = new Set<Request>()
   const sending = new Set<Request>()
   const expiry = new Map<Request, number>()
-  const known = new WeakMap<Interaction, Entry>()
-  const watches = new Map<PendingQuestion, () => void>()
+  const known = new WeakMap<Request, Entry>()
   const nativeCards = new WeakSet<Request>()
-  function current(p: Interaction) {
-    return !disposed && source.getSnapshot().get(p.sessionId) === p && answerable(p)
-  }
-  function watch(p: PendingQuestion) {
-    // The composer publishes the card before its answer channel opens. Ignore countdown ticks.
-    let ready = answerable(p)
-    watches.set(p, p.subscribe(() => {
-      if (disposed || !watches.has(p)) return
-      const next = answerable(p)
-      if (next === ready && !p.getSnapshot().closed) return
-      ready = next
-      refresh()
-    }))
+  function current(p: Request) {
+    return !disposed && p.kind === 'approval' && source.getSnapshot().get(p.sessionId) === p && p.answerable
   }
   function refresh() {
     if (disposed) return
     const pending = source.getSnapshot()
-    for (const [p, stop] of watches) {
-      if (pending.get(p.sessionId) === p && !p.getSnapshot().closed) continue
-      watches.delete(p)
-      stop()
-    }
-    const next = rows.filter(({ request: p }) => current(p)
-      || (p.kind === 'approval' && (held.has(p) || sending.has(p) || expiry.has(p))))
+    const next = rows.filter(({ request: p }) => current(p) || held.has(p) || sending.has(p) || expiry.has(p))
     const visible = new Set(next.map(row => row.request))
     for (const [id, p] of pending) {
-      if (p.sessionId !== id || visible.has(p)) continue
-      if (p.kind === 'question' || p.kind === 'plan-review') {
-        if (p.review !== undefined || typeof p.questions?.[0]?.question !== 'string'
-          || typeof p.getSnapshot !== 'function' || typeof p.subscribe !== 'function' || p.getSnapshot().closed) continue
-        if (!watches.has(p)) watch(p)
-      } else if (p.kind !== 'approval') continue
-      if (!answerable(p)) continue
-      const row = known.get(p) ?? { id: ++sequence, request: p, since: Date.now() }
+      if (p.kind !== 'approval' || p.sessionId !== id || !p.answerable || visible.has(p)) continue
+      const row = known.get(p) ?? { id: nextId(), request: p, since: Date.now() }
       known.set(p, row)
       next.push(row)
     }
@@ -119,8 +86,6 @@ export function createInbox(source: Pending) {
     dispose() {
       disposed = true
       stop()
-      for (const unsubscribe of watches.values()) unsubscribe()
-      watches.clear()
       for (const timer of timers) clearTimeout(timer)
       listeners.clear()
       held.clear()
@@ -130,6 +95,11 @@ export function createInbox(source: Pending) {
   }
 }
 export type Inbox = ReturnType<typeof createInbox>
+
+export function counter() {
+  let sequence = 0
+  return () => ++sequence
+}
 
 /** Inspect only the already loaded event window for the request's session. Never infer by recency. */
 export function callArguments(p: Request, history?: SessionEventWindow): string | undefined {

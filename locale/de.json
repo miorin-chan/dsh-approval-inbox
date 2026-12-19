@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Freigaben in der Seitenleiste",
-    "description": "Tool-Anfragen in der Aktivitätszentrale prüfen und Fragen oder Planprüfungen in der ursprünglichen Sitzung öffnen.",
+    "description": "Tool-Anfragen aus allen Sitzungen in der Aktivitätszentrale prüfen und direkt ablehnen oder einmal zulassen.",
     "detail": "docs/DETAIL.md"
   }
 }

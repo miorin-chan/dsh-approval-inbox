@@ -11,10 +11,7 @@ const req = createRequire(import.meta.url)
 const plugin = registration.factory(id => {
   assert.ok(!id.startsWith('@miorin/'), `development library was not bundled: ${id}`)
   if (id !== '@deepseek-ai/dsh-client-ui-primitives') return req(id)
-  return { StateDot: () => null, extractMarkdownPlainText(text, options) {
-    assert.deepEqual(options, { mode: 'first-line' })
-    return text.split('\n')[0].replace(/^# /, '')
-  } }
+  return { StateDot: () => null }
 })
 
 function fixture() {
@@ -36,23 +33,7 @@ function fixture() {
   return { source, listeners, answers, publish, request }
 }
 
-function question(sessionId, kind = 'question', channel = 'waterfall') {
-  const listeners = new Set()
-  let state = { channel, closed: false }
-  return {
-    kind, sessionId, key: 'shared-key', listeners,
-    questions: kind === 'plan-review'
-      ? [{ id: 'plan', question: 'Approve?', detail: '# Migration\n\nDetails' }]
-      : [{ id: 'one', question: 'Which branch?' }, { id: 'two', question: 'Which remote?' }],
-    getSnapshot: () => state,
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
-    update(change) { state = { ...state, ...change }; for (const notify of listeners) notify() },
-    answer: () => assert.fail('native card owns submission'),
-    dismiss: () => assert.fail('native card owns dismissal'),
-  }
-}
-
-function mountPlugin(t) {
+function mountPlugin(t, conditional = true, initiallySuppressed = false) {
   const f = fixture()
   const { source, listeners } = f
   const effects = [], hubEffects = [], slots = new Map(), locales = new Map()
@@ -97,20 +78,40 @@ function mountPlugin(t) {
 
   const labels = locales.get('dsh-approval-inbox')
   assert.equal(Object.keys(labels).length, 8)
+  assert.equal('questionTag' in labels.en || 'planTag' in labels.en, false)
   for (const locale of Object.values(labels)) assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
   // Without Activity hub, conversation.composer MUST NOT be intercepted.
   assert.equal(slots.has('conversation.composer'), false)
   assert.equal(slots.has('sidebar.footer.action'), false)
   assert.equal(slots.get('plugins.bundle.config').opts.key, '@miorin/dsh-approval-inbox')
 
-  // Connecting Activity hub activates both the hub source and composer takeover.
+  // The hub subscribes only while the source is eligible.
+  const sourceId = conditional ? 'dsh-approval-inbox.approval' : 'dsh-approval-inbox'
+  let stop
+  const resume = () => { stop ??= registeredSources.get(sourceId).items.subscribe(() => {}) }
+  function suspend() {
+    stop?.()
+    stop = undefined
+    assert.equal(slots.has('conversation.composer'), false)
+    assert.equal(listeners.size + sessionListeners.size + localeListeners.size, 0)
+  }
+  function install(src) {
+    assert.equal(src.id, sourceId)
+    assert.equal(registeredSources.size, 0)
+    assert.equal(listeners.size + sessionListeners.size + localeListeners.size, 0)
+    assert.equal(slots.has('conversation.composer'), false)
+    registeredSources.set(src.id, src)
+    if (!initiallySuppressed) resume()
+    return () => { suspend(); registeredSources.delete(src.id) }
+  }
   const hubApi = {
     version: 1,
     surface: { getSnapshot: () => ({ wide: true, popoverOpen: false, listVisible: true }), subscribe: () => () => {} },
-    registerSource(src) {
-      registeredSources.set(src.id, src)
-      return () => { registeredSources.delete(src.id) }
-    },
+    registerSource: conditional ? () => assert.fail('use conditional registration when available') : install,
+    registerConditionalSource: conditional ? (src, suppressedBy) => {
+      assert.deepEqual(suppressedBy, ['dsh-approval-inbox'])
+      return install(src)
+    } : undefined,
   }
   const connect = () => injectCallback({
     get: name => name === 'sidebarActivityHub' ? hubApi : undefined,
@@ -128,9 +129,11 @@ function mountPlugin(t) {
     assert.equal(slots.size + locales.size, 0)
   })
   connect()
-  const hubSource = registeredSources.get('dsh-approval-inbox')
-  const activate = id => hubSource.onActivate(id, { closePopover() { actions.push(['close']) } })
-  return { ...f, slots, hubSource, activate, actions, disconnect, connect, registeredSources }
+  const hubSource = registeredSources.get(sourceId)
+  const activate = id => hubSource.onActivate(id, {
+    event: { clientX: 0, clientY: 0, detail: 0 }, closePopover() { actions.push(['close']) },
+  })
+  return { ...f, slots, hubSource, activate, actions, disconnect, connect, registeredSources, suspend, resume }
 }
 
 test('only intercepts composer while Activity hub is live, with 8 locales and symmetric disposal', t => {
@@ -153,89 +156,99 @@ test('only intercepts composer while Activity hub is live, with 8 locales and sy
   assert.equal(items[0].urgency, 'attention')
 })
 
-test('one row per native card, even for batches, with direct navigation and no composer takeover', t => {
-  const { slots, hubSource, publish, activate, actions } = mountPlugin(t)
-  const q = question('a'), plan = question('b', 'plan-review')
-  const { select } = slots.get('conversation.composer').opts
-  for (const p of [q, plan]) assert.equal(select({ pendingInteraction: p }), null)
-  publish(q, plan)
-  const rows = hubSource.items.getSnapshot()
-  assert.deepEqual(rows.map(r => [r.title, r.kindLabel, r.subtitle]), [
-    ['Which branch?', '提问', 'Alpha'], ['Migration', '计划审阅', 'b'],
-  ])
-  publish(plan, q)
-  assert.deepEqual(hubSource.items.getSnapshot(), rows)
-  for (const row of rows) {
-    assert.equal(row.urgency, 'attention')
-    assert.equal(row.interactive, true)
-    assert.equal(row.ariaHasPopup, undefined)
-    activate(row.id)
-  }
-  assert.deepEqual(actions, [['close'], ['open', 'a'], ['close'], ['open', 'b']])
-  assert.equal(hubSource.keepMounted.getSnapshot(), false)
-  assert.deepEqual(hubSource.items.getSnapshot(), rows)
-})
+for (const conditional of [true, false]) {
+  test(`${conditional ? 'conditional' : 'legacy'} registration only collects approvals, even after reconnect`, t => {
+    const { slots, hubSource, request, publish, activate, actions, disconnect, connect, registeredSources } = mountPlugin(t, conditional)
+    const { select } = slots.get('conversation.composer').opts
+    const others = ['question', 'plan-review', 'unknown'].map((kind, i) => ({
+      ...request(String(i)), kind,
+      get questions() { assert.fail(`inspected ${kind}`) },
+      getSnapshot() { assert.fail(`read ${kind}`) },
+      subscribe() { assert.fail(`subscribed to ${kind}`) },
+    }))
+    for (const p of others) assert.equal(select({ pendingInteraction: p }), null)
+    const approval = request('0')
+    publish(approval, ...others.slice(1))
+    const rows = hubSource.items.getSnapshot()
+    assert.deepEqual(rows.map(row => [row.kindLabel, row.ariaHasPopup]), [['审批', 'dialog']])
+    publish(...others)
+    activate(rows[0].id)
+    assert.equal(hubSource.keepMounted.getSnapshot(), false)
+    assert.deepEqual(hubSource.items.getSnapshot(), [])
+    publish(approval)
+    activate(rows[0].id)
+    assert.equal(hubSource.keepMounted.getSnapshot(), true)
+    disconnect()
+    assert.equal(hubSource.keepMounted.getSnapshot(), false)
+    assert.deepEqual(hubSource.items.getSnapshot(), [])
+    connect()
+    assert.equal(registeredSources.get(hubSource.id).items.getSnapshot().length, 1)
+    activate(rows[0].id)
+    assert.equal(hubSource.keepMounted.getSnapshot(), false)
+    assert.deepEqual(actions, [])
+  })
+}
 
-test('channel changes update pending rows without ticking, reviving read-only records or leaking listeners', t => {
-  const { hubSource, publish, activate, actions, disconnect, connect, registeredSources } = mountPlugin(t)
-  const q = question('a', 'question', 'none'), history = { ...question('b'), review: [] }
-  const rows = hubSource.items.getSnapshot
-  publish(q, history)
-  assert.deepEqual(rows(), [])
-  assert.equal(history.listeners.size, 0)
-  q.update({ channel: 'waterfall' })
-  const initial = rows()
-  assert.equal(initial.length, 1)
-  q.update({ remainingMs: 1200 })
-  assert.equal(rows(), initial)
-  q.update({ channel: 'none' })
-  activate(initial[0].id)
-  assert.deepEqual(rows(), [])
-  q.update({ channel: 'rpc' })
-  assert.deepEqual(rows(), initial)
-  const late = [...q.listeners][0]
-  const replacement = question('a', 'plan-review')
-  publish(replacement)
-  assert.equal(q.listeners.size, 0)
+test('suppression releases all listeners, timers, selection and composer until resubscribed', t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const clearTimer = t.mock.method(globalThis, 'clearInterval')
+  const { slots, hubSource, request, publish, activate, suspend, resume, listeners, disconnect } = mountPlugin(t, true, true)
+  const { items, keepMounted } = hubSource
+  const initial = request('a')
+  publish(initial)
+  assert.equal(listeners.size, 0)
+  assert.equal(slots.has('conversation.composer'), false)
+  assert.equal(hubSource.renderOverlay({}), null)
+  assert.deepEqual(items.getSnapshot(), [])
+
+  resume()
+  assert.equal(slots.has('conversation.composer'), true)
+  const old = items.getSnapshot()[0].id
+  const late = [...listeners][0]
+  activate(old)
+  assert.equal(keepMounted.getSnapshot(), true)
+  let ticks = 0
+  const unsubscribe = items.subscribe(() => ticks++)
+  assert.equal(listeners.size, 1)
+  t.mock.timers.tick(15000)
+  assert.equal(ticks, 1)
+  unsubscribe()
+  unsubscribe()
+  assert.equal(keepMounted.getSnapshot(), true)
+  suspend()
+  assert.equal(clearTimer.mock.callCount(), 1)
   late()
-  activate(initial[0].id)
-  assert.equal(rows().length, 1)
-  const id = rows()[0].id
-  assert.notEqual(id, initial[0].id)
-  replacement.update({ closed: true })
-  assert.deepEqual(rows(), [])
-  assert.equal(replacement.listeners.size, 0)
-  activate(id)
-  publish(q)
-  publish()
-  assert.deepEqual(rows(), [])
-  assert.equal(q.listeners.size, 0)
-  publish(q)
+  assert.equal(keepMounted.getSnapshot(), false)
+  assert.equal(hubSource.renderOverlay({}), null)
+  assert.deepEqual(items.getSnapshot(), [])
+  publish(request('b'))
+  resume()
+  const replacement = items.getSnapshot()[0].id
+  assert.notEqual(replacement, old)
+  activate(old)
+  assert.equal(keepMounted.getSnapshot(), false)
+  activate(replacement)
+  assert.equal(keepMounted.getSnapshot(), true)
   disconnect()
-  assert.equal(q.listeners.size, 0)
-  assert.deepEqual(rows(), [])
-  activate(initial[0].id)
-  assert.deepEqual(actions, [])
-  connect()
-  assert.equal(q.listeners.size, 1)
-  assert.equal(registeredSources.get('dsh-approval-inbox').items.getSnapshot().length, 1)
+  assert.equal(clearTimer.mock.callCount(), 2)
+  items.subscribe(() => assert.fail('disposed source resumed'))()
+  assert.equal(listeners.size, 0)
+  assert.equal(slots.has('conversation.composer'), false)
 })
 
-test('simultaneous approvals, questions and plan reviews keep FIFO under hub timestamp/key ordering', t => {
+test('simultaneous approvals keep FIFO under hub timestamp/key ordering', t => {
   t.mock.timers.enable({ apis: ['Date'], now: 5000 })
   const { request, publish, hubSource } = mountPlugin(t)
-  const cards = Array.from({ length: 12 }, (_, i) => i % 3 === 0 ? request(String(i))
-    : question(String(i), i % 3 === 1 ? 'question' : 'plan-review'))
+  const cards = Array.from({ length: 12 }, (_, i) => request(String(i)))
   publish(...cards)
   publish(...cards.toReversed())
   const sorted = hubSource.items.getSnapshot().toSorted((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id))
   assert.deepEqual(sorted.map(row => row.subtitle), cards.map(p => p.sessionId))
 })
 
-test('malformed questions and unanswerable approvals are ignored across map replacement', () => {
+test('unanswerable approvals are ignored across map replacement', () => {
   const f = fixture(), a = f.request(), b = f.request('b')
-  f.publish(a, b, { ...f.request('c'), kind: 'question' }, { ...f.request('d'), answerable: false },
-    { ...question('e'), getSnapshot: undefined }, { ...question('f'), questions: [{}] })
+  f.publish(a, b, { ...f.request('d'), answerable: false })
   const inbox = createInbox(f.source)
   const first = inbox.getSnapshot()
   assert.deepEqual(first.map(row => row.request), [a, b])
