@@ -1,8 +1,7 @@
-Open **Approvals** in the sidebar and select a request to see the tool,
+Open **Activity hub** in the sidebar and select an **Approval** item to inspect the tool,
 the proposed action, and the session that requested it.
 The list includes only pending tool requests visible in this browser.
 
-Use the native **Reject** or **Allow once** action for that request.
-DSH won’t remember the choice for future requests.
-To decide later, click outside the panel or press **Esc**.
-The request stays pending.
+Use **Reject** or **Allow once** for that single request; DSH won’t remember the choice for future requests.
+Click outside the panel or press **Esc** to decide later.
+Requires **Activity hub** (`@miorin/dsh-activity-hub`); when it is off, DSH keeps showing native approval cards.

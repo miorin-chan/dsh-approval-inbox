@@ -3,11 +3,14 @@ import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { createInbox, callArguments, operation } from '../src/client/inbox.ts'
 
-let registration
+let registration: { id: string, factory: (req: (id: string) => unknown) => Record<string, unknown> }
 globalThis.window = { __ModuleLoader__: { load(entry) { registration = entry } } }
 await import('../client.js')
 assert.equal(registration.id, '@miorin/dsh-approval-inbox')
-const plugin = registration.factory(createRequire(import.meta.url))
+const req = createRequire(import.meta.url)
+const plugin = registration.factory(id => id === '@deepseek-ai/dsh-client-ui-primitives'
+  ? { StateDot: () => null }
+  : req(id))
 
 function fixture() {
   let map = new Map()
@@ -28,31 +31,93 @@ function fixture() {
   return { source, listeners, answers, publish, request }
 }
 
-test('only registers UI contributions, with full locale coverage and symmetric disposal', () => {
-  const { source, listeners, request } = fixture()
-  const effects = [], slots = new Map(), locales = new Map()
-  assert.deepEqual(plugin.inject, ['locale', 'slots', 'sessions', 'uiSession', 'uiWorkspace', 'layout'])
+test('only intercepts composer while Activity hub is live, with 8 locales and symmetric disposal', () => {
+  const { source, listeners, request, publish } = fixture()
+  const effects = [], hubEffects = [], slots = new Map(), locales = new Map()
+  const registeredSources = new Map()
+  const sessionListeners = new Set()
+  const localeListeners = new Set()
+  let injectCallback
+  assert.deepEqual(plugin.inject, ['locale', 'slots', 'sessions', 'workspaces', 'uiSession', 'uiWorkspace'])
   plugin.apply({
     uiSession: { pendingInteractions: source },
+    sessions: {
+      list: {
+        getSnapshot: () => ({ byId: { a: { displayTitle: 'Alpha' } } }),
+        subscribe(fn) { sessionListeners.add(fn); return () => sessionListeners.delete(fn) },
+      },
+    },
+    workspaces: {
+      list: {
+        getSnapshot: () => ({ items: [{ title: 'Workspace', sessionIds: ['a'] }] }),
+        subscribe: () => () => {},
+      },
+    },
+    uiWorkspace: { openSession() {} },
     effect(install) { effects.push(install()) },
-    locale: { register(ns, labels) { locales.set(ns, labels); return () => locales.delete(ns) } },
+    inject(names, cb) {
+      assert.deepEqual(names, ['sidebarActivityHub'])
+      injectCallback = cb
+    },
+    locale: {
+      register(ns, labels) { locales.set(ns, labels); return () => locales.delete(ns) },
+      bind(ns) { return key => locales.get(ns)?.zh?.[key] ?? key },
+      resolveText: text => typeof text === 'string' ? text : text.zh ?? text.en ?? '',
+      getSnapshot: () => ({ active: 'zh', revision: 1 }),
+      subscribe(fn) { localeListeners.add(fn); return () => localeListeners.delete(fn) },
+    },
     slots: {
       inject: (_, install) => install(),
       register(opts, render) { slots.set(opts.name, { opts, render }); return () => slots.delete(opts.name) },
     },
   })
+
   const labels = locales.get('dsh-approval-inbox')
   assert.equal(Object.keys(labels).length, 8)
   for (const locale of Object.values(labels)) assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
-  assert.equal(slots.get('sidebar.footer.action').opts.order, 90)
+  // Without Activity hub, conversation.composer MUST NOT be intercepted.
+  assert.equal(slots.has('conversation.composer'), false)
+  assert.equal(slots.has('sidebar.footer.action'), false)
+  assert.equal(slots.get('plugins.bundle.config').opts.key, '@miorin/dsh-approval-inbox')
+
+  // Connecting Activity hub activates both the hub source and composer takeover.
+  const hubApi = {
+    version: 1,
+    surface: { getSnapshot: () => ({ wide: true, popoverOpen: false, listVisible: true }), subscribe: () => () => {} },
+    registerSource(src) {
+      registeredSources.set(src.id, src)
+      return () => { registeredSources.delete(src.id) }
+    },
+  }
+  injectCallback({
+    get: name => name === 'sidebarActivityHub' ? hubApi : undefined,
+    effect(install) { hubEffects.push(install()) },
+  })
+
   const { select } = slots.get('conversation.composer').opts
-  const p = request()
+  const p = request('a')
   assert.equal(select({ pendingInteraction: p }), p)
   assert.equal(select({ pendingInteraction: { kind: 'question' } }), null)
   assert.equal(select({}), null)
-  assert.equal(listeners.size, 1)
+
+  publish(p)
+  const hubSource = registeredSources.get('dsh-approval-inbox')
+  assert.ok(hubSource)
+  assert.equal(hubSource.order, 10)
+  assert.equal(hubSource.subscribeWhen, 'always')
+  const items = hubSource.items.getSnapshot()
+  assert.equal(items.length, 1)
+  assert.equal(items[0].kindLabel, '审批')
+  assert.equal(items[0].subtitle, 'Alpha')
+  assert.equal(items[0].urgency, 'attention')
+
+  // Disposing the hub scope immediately restores native composer approval cards.
+  for (const dispose of hubEffects.reverse()) dispose()
+  assert.equal(slots.has('conversation.composer'), false)
+  assert.equal(registeredSources.size, 0)
+
   for (const dispose of effects.reverse()) dispose()
-  assert.equal(slots.size + locales.size + listeners.size, 0)
+  assert.equal(slots.size + locales.size + listeners.size + sessionListeners.size + localeListeners.size, 0)
 })
 
 test('only answerable approvals appear, retaining order and identity across map replacement', () => {

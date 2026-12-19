@@ -2,19 +2,22 @@
 
 - [产品设计](../DESIGN.md)记录目标体验与成功标准。
 - [项目约定](../AGENTS.local.md)记录开发与验证规则。
-
 - [使用说明](../README.zh.md)介绍安装、操作和可见范围。
 - [验证记录](verification.md)列出本地检查、隔离测试和需要在升级后复验的行为。
 - [版本记录](../CHANGELOG.md)列出每个版本的变化。
 
-## 宿主接口
+## 宿主与中控台接口
 
 客户端从 `uiSession.pendingInteractions` 取每个会话当前优先显示的请求，过滤出可答复的工具审批。
 点击决定时再核对会话、对象身份和 `answerable`，对同一对象调用 `answer`。
 不持久化决定或参数，不注册新的审批监听器。
 详情从已加载的会话事件中按工具名和 `callId` 关联参数。
 
-`sidebar.footer.action` 承载列表，`conversation.session.header.utilities` 和 `shell.overlay` 补充窄屏入口。
-`conversation.composer` 链只匹配工具审批。
-插件通过插槽样式保持原编辑器可见，按需展开内置 `conversation.approval.card`。
-此样式依赖 0.3.0-rc.4 中原编辑器所在的插槽层级，宿主升级后应复测输入与选区。
+本插件不在 `package.json` 的 `dsh.client.inject` 中硬依赖 `@miorin/dsh-activity-hub`，
+而是在运行时通过 `ctx.inject(['sidebarActivityHub'], ...)` 弱连接中控台 v1 服务：
+
+- 中控台在线时：以 `subscribeWhen: 'always'` 注册审批数据源（`kindLabel` 为「审批」），
+  通过 `onActivate` 与 `renderOverlay` 挂载原位审阅浮层与 `keepMounted` 保护，
+  并接管 `conversation.composer` 链以保持原编辑器可见、按需展开内置 `conversation.approval.card`。
+- 中控台离线或未安装时：自动释放 `conversation.composer` 接管以回退 DSH 原生审批卡，
+  并在 `plugins.bundle.config` 详情页展示启用侧栏中控台的引导提示。

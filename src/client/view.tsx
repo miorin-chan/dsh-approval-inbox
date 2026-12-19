@@ -1,44 +1,28 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
-import type { PanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { PropsLocale, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { KnobRow, KnobsPanel } from '@miorin/dsh-plugin-knobs-ui'
+import type { ActivityOverlayContext, ReadableSource } from './hub-client.js'
+import type { Inbox, Request } from './inbox.js'
 import type { NS } from './locale.js'
-import type { Entry, Inbox, Request } from './inbox.js'
 import { Review, type Selection } from './review.js'
-import { approvalAccent, styles } from './styles.js'
+import { approvalAccent, reviewStyles } from './styles.js'
 
-type Common = PropsLocale<typeof NS> & { ctx: Context, inbox: Inbox }
-type Props = Common & Pick<PropsRuntime<'sidebar.footer.action'>, 'wide' | 'useSessions' | 'useWorkspaces'>
+const PACKAGE_NAME = '@miorin/dsh-approval-inbox'
 
-function reason(ctx: Context, p: Request) {
+export function reason(ctx: Context, p: Request): string {
   return (p.displayReason && ctx.locale.resolveText(p.displayReason)) || p.reason || p.toolName
 }
 
-function PendingIcon() {
-  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
-    <circle cx="8" cy="8" r="6"/><path d="M8 4.2V8l2.9 1.7" strokeLinecap="round"/>
-  </svg>
-}
-
-/** A blank conversation has no header utilities. Its shortcut occupies the overlay instead. */
-export function Shortcut({ ctx, inbox, t, overlay, usePanelInfo }:
-  Common & Pick<PropsRuntime<'shell.overlay'>, 'usePanelInfo'> & { overlay: boolean }) {
-  const entries = useSyncExternalStore(inbox.subscribe, inbox.getSnapshot)
-  const count = entries.filter(row => !row.receipt).length
-  const conversation = usePanelInfo((s: PanelInfo) => s.activePanelId === null)
-  if (!count || !conversation) return null
-  return <button type="button" className="dai-shortcut" data-overlay={overlay} aria-label={`${t('inbox')} ${count}`}
-    title={t('inbox')} onClick={() => ctx.layout.toggleSidebar()}>
-    <PendingIcon/><span>{t('inbox')}</span>{count}
-  </button>
+export interface ActiveReview extends Selection {
+  readonly entryId: number
 }
 
 /** Public slot anchors scope the style to the elected tool request. The built-in card
  * remains available in the conversation, including when the sidebar is off-screen. */
 export function CurrentApproval({ ctx, t, matched: p, renderFactorySlot, inbox }:
-  Common & PropsRenderFactories & { matched: Request }) {
+  PropsLocale<typeof NS> & PropsRenderFactories & { ctx: Context, inbox: Inbox, matched: Request }) {
   const open = useSyncExternalStore(inbox.subscribe, () => inbox.nativeOpen(p))
   return <div className="dai-native">
     <style>{`
@@ -60,69 +44,56 @@ export function CurrentApproval({ ctx, t, matched: p, renderFactorySlot, inbox }
   </div>
 }
 
-function Row({ entry, props, select, active, now }: {
-  entry: Entry, props: Props, select: (s: Selection) => void, active: boolean, now: number,
+export function ApprovalOverlayHost({ ctx, inbox, selection, clear, overlay }: {
+  ctx: Context
+  inbox: Inbox
+  selection: ReadableSource<ActiveReview | undefined>
+  clear: () => void
+  overlay: ActivityOverlayContext
 }) {
-  const { useSessions, useWorkspaces, ctx, t } = props
-  const { request: p, receipt } = entry
-  const name = useSessions((s: SessionListState) => s.byId[p.sessionId]?.displayTitle) || p.sessionId
-  const workspace = useWorkspaces((s: WorkspaceSnapshot) => s.items.find(w => w.sessionIds.includes(p.sessionId))?.title)
-  const title = reason(ctx, p)
-  const minutes = Math.floor((now - entry.since) / 60000)
-  const age = minutes < 1 ? t('justNow') : minutes < 60 ? t('minutes', { count: minutes }) : t('hours', { count: Math.floor(minutes / 60) })
-  const outcome = receipt === 'allowed-once' ? t('allowed') : t('rejected')
-  return <li><button type="button" className="dai-row" aria-haspopup="dialog" aria-expanded={active}
-    data-result={receipt} disabled={!!receipt} title={`${title}\n${name}`} onClick={e => {
-      if (active || receipt || e.detail > 1 || !props.inbox.current(p)) return
-      const { clientX, clientY, detail, currentTarget: row } = e
-      select({ row, clientX, clientY, detail, p, title, name, workspace })
-    }}>
-    <i aria-hidden="true"/><span><bdi>{title}</bdi><small>
-      <bdi>{name}</bdi> · <span role={receipt ? 'status' : undefined}>{receipt ? outcome : age}</span>
-    </small></span>
-  </button></li>
-}
+  const active = useSyncExternalStore(selection.subscribe, selection.getSnapshot)
+  useSyncExternalStore(ctx.locale.subscribe.bind(ctx.locale), ctx.locale.getSnapshot.bind(ctx.locale))
+  const t = ctx.locale.bind('dsh-approval-inbox')
 
-export function Footer(props: Props) {
-  const { ctx, t, wide, inbox } = props
-  const rows = useSyncExternalStore(inbox.subscribe, inbox.getSnapshot)
-  const [active, select] = useState<Selection>()
-  const [expanded, expand] = useState(true)
-  const [now, setNow] = useState(Date.now)
-  const label = useId()
-  const list = useId()
-  const pop = useId()
-  const heading = useRef<HTMLButtonElement>(null)
-  const count = rows.filter(row => !row.receipt).length
-  useEffect(() => {
-    if (!count) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 15000)
-    return () => clearInterval(timer)
-  }, [count])
   useLayoutEffect(() => {
     if (active) return inbox.hold(active.p)
   }, [active, inbox])
-  if (!rows.length && !active) return null
-  return <section className="dai" data-wide={wide} aria-label={t('inbox')}>
-    <style>{styles}</style>
-    {!wide && <button type="button" className="dai-badge" aria-label={`${t('inbox')} ${count}`} title={t('inbox')} popoverTarget={pop}><PendingIcon/>{count}</button>}
-    <div id={pop} className="dai-queue" popover={wide ? undefined : 'auto'}>
-      <h2 id={label}><button type="button" ref={heading} aria-expanded={expanded} aria-controls={list} onClick={() => expand(!expanded)}>
-        {t('inbox')}<span>{count}</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M6 4.8q0-.9.8-.4l4.1 3q.8.6 0 1.2l-4.1 3q-.8.5-.8-.4z"/></svg>
-      </button></h2>
-      <ul id={list} aria-labelledby={label} hidden={!expanded}>{rows.map(entry => <Row key={entry.id} entry={entry} props={props} now={now}
-        select={select} active={active?.p === entry.request}/>)}</ul>
-      {active && <Review {...{ ctx, inbox, t, active }} onExit={(decision, navigate) => {
+
+  if (!active) return null
+  return <>
+    <style>{reviewStyles}</style>
+    <Review
+      ctx={ctx}
+      inbox={inbox}
+      t={t}
+      active={active}
+      onExit={(decision, navigate) => {
         if (decision) inbox.receipt(active.p, decision)
-        select(undefined)
+        clear()
         if (navigate) {
-          if (!wide) active.row.closest<HTMLElement>(':popover-open')?.hidePopover()
+          overlay.closePopover()
           inbox.showNative(active.p, true)
           ctx.uiWorkspace.openSession(active.p.sessionId)
-        } else if (decision || !inbox.current(active.p)) heading.current?.focus({ preventScroll: true })
-        else active.row.focus({ preventScroll: true })
-      }}/>}
-    </div>
-  </section>
+        } else if (decision || !inbox.current(active.p)) {
+          overlay.focusHeading()
+        } else {
+          active.row.focus({ preventScroll: true })
+        }
+      }}
+    />
+  </>
+}
+
+export function HubNotice({ t, hubAvailable }: PropsLocale<typeof NS> & { hubAvailable: ReadableSource<boolean> }) {
+  const connected = useSyncExternalStore(hubAvailable.subscribe, hubAvailable.getSnapshot)
+  if (connected) return null
+  return <KnobsPanel scope={PACKAGE_NAME} heading={t('inbox')}>
+    <KnobRow
+      data-dsh-approval-hub-notice=""
+      title={t('hubRequiredTitle')}
+      indicator={<StateDot state="warning" size={10} />}
+      description={t('hubRequiredHint')}
+      control={null}
+    />
+  </KnobsPanel>
 }
