@@ -53,6 +53,9 @@ importers:
       '@deepseek-ai/dsh-user-questions':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(fd665b6e780dc3ed4b2a8f1591f63b2a)
+      '@miorin/dsh-interaction-ui':
+        specifier: file:../../packages/dsh-interaction-ui
+        version: file:../../packages/dsh-interaction-ui(react@19.3.1)
       '@miorin/dsh-plugin-knobs-ui':
         specifier: 0.1.1
         version: 0.1.1(react@19.3.1)
@@ -840,6 +843,11 @@ packages:
   '@js-temporal/polyfill@0.5.1':
     resolution: {integrity: sha512-hloP58zRVCRSpgDxmqCWJNlizAlUgJFqG2ypq79DCvyv9tHjRYMDOcPFjzfl/A1/YxDvRCZz8wvZvmapQnKwFQ==}
     engines: {node: '>=12'}
+
+  '@miorin/dsh-interaction-ui@file:../../packages/dsh-interaction-ui':
+    resolution: {directory: ../../packages/dsh-interaction-ui, type: directory}
+    peerDependencies:
+      react: ^19.0.0
 
   '@miorin/dsh-plugin-knobs-ui@0.1.1':
     resolution: {integrity: sha512-Qt44C0qOtBZEef1gZFerf6ea1VtnUEudSwf8Izxt6G3Kld8mLteFojWUJ2T0keA9I3CO6r71LijmW90yG/aJDg==}
@@ -1777,6 +1785,10 @@ snapshots:
   '@js-temporal/polyfill@0.5.1':
     dependencies:
       jsbi: 4.3.2
+
+  '@miorin/dsh-interaction-ui@file:../../packages/dsh-interaction-ui(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
 
   '@miorin/dsh-plugin-knobs-ui@0.1.1(react@19.3.1)':
     dependencies:

@@ -8,12 +8,14 @@ globalThis.window = { __ModuleLoader__: { load(entry) { registration = entry } }
 await import('../client.js')
 assert.equal(registration.id, '@miorin/dsh-approval-inbox')
 const req = createRequire(import.meta.url)
-const plugin = registration.factory(id => id === '@deepseek-ai/dsh-client-ui-primitives'
-  ? { StateDot: () => null, extractMarkdownPlainText(text, options) {
+const plugin = registration.factory(id => {
+  assert.ok(!id.startsWith('@miorin/'), `development library was not bundled: ${id}`)
+  if (id !== '@deepseek-ai/dsh-client-ui-primitives') return req(id)
+  return { StateDot: () => null, extractMarkdownPlainText(text, options) {
     assert.deepEqual(options, { mode: 'first-line' })
     return text.split('\n')[0].replace(/^# /, '')
   } }
-  : req(id))
+})
 
 function fixture() {
   let map = new Map()
@@ -304,6 +306,24 @@ test('a failed attempt never records success and can only retry while still live
   assert.equal(attempts, 2)
   inbox.dispose()
   assert.equal(await inbox.answer(p, 'rejected'), false)
+})
+
+test('native disclosure is passive and scoped to the original request object', () => {
+  const { source, publish, request, answers } = fixture()
+  const inbox = createInbox(source)
+  const first = request(), replacement = request()
+  publish(first)
+  assert.equal(inbox.nativeOpen(first), false)
+  inbox.showNative(first, true)
+  assert.equal(inbox.nativeOpen(first), true)
+  inbox.showNative(first, false)
+  assert.equal(inbox.current(first), true)
+  publish(replacement)
+  inbox.showNative(first, true)
+  assert.equal(inbox.nativeOpen(first), false)
+  assert.equal(inbox.nativeOpen(replacement), false)
+  inbox.dispose()
+  assert.deepEqual(answers, [])
 })
 
 test('raw arguments require the same tool and call id, including malformed and absent input', () => {

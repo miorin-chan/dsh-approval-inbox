@@ -3,11 +3,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { KnobRow, KnobsPanel } from '@miorin/dsh-plugin-knobs-ui'
+import { ComposerNotice } from '@miorin/dsh-interaction-ui'
 import type { ActivityOverlayContext, ReadableSource } from './hub-client.js'
 import type { Inbox, Request } from './inbox.js'
 import type { NS } from './locale.js'
 import { Review, type Selection } from './review.js'
-import { approvalAccent, reviewStyles } from './styles.js'
 
 const PACKAGE_NAME = '@miorin/dsh-approval-inbox'
 
@@ -24,24 +24,15 @@ export interface ActiveReview extends Selection {
 export function CurrentApproval({ ctx, t, matched: p, renderFactorySlot, inbox }:
   PropsLocale<typeof NS> & PropsRenderFactories & { ctx: Context, inbox: Inbox, matched: Request }) {
   const open = useSyncExternalStore(inbox.subscribe, () => inbox.nativeOpen(p))
-  return <div className="dai-native">
-    <style>{`
-      [data-slot="conversation.composer"]:has(> .dai-native) > :has([data-slot="conversation.composer.bar"]) { display:contents!important }
-      .dai-native { text-align:center; font:inherit; }
-      .dai-native > button { cursor:pointer; font:inherit; font-size:12px; background:none; border:0; padding:2px 8px; color:${approvalAccent}; }
-      .dai-native > button:hover { text-decoration:underline; }
-      .dai-native > div { text-align:start; }
-    `}</style>
-    <button type="button" aria-expanded={open} onClick={() => inbox.showNative(p, !open)}>
-      {open ? t('close') : t('inbox')} · {p.toolName} {open ? '▴' : '▾'}
-    </button>
-    {open && <div>{renderFactorySlot('conversation.approval.card', {
+  return <ComposerNotice label={open ? t('close') : t('inbox')} summary={p.toolName}
+    expanded={open} onToggle={next => inbox.showNative(p, next)}>
+    {open && renderFactorySlot('conversation.approval.card', {
       requestKey: p.key, title: reason(ctx, p), callId: p.callId,
       canAnswer: () => inbox.current(p),
       onAllow: async () => { if (inbox.current(p)) await p.answer('allowed-once') },
       onReject: async () => { if (inbox.current(p)) await p.answer('rejected') },
-    })}</div>}
-  </div>
+    })}
+  </ComposerNotice>
 }
 
 export function ApprovalOverlayHost({ ctx, inbox, selection, clear, overlay }: {
@@ -60,28 +51,23 @@ export function ApprovalOverlayHost({ ctx, inbox, selection, clear, overlay }: {
   }, [active, inbox])
 
   if (!active) return null
-  return <>
-    <style>{reviewStyles}</style>
-    <Review
-      ctx={ctx}
-      inbox={inbox}
-      t={t}
-      active={active}
-      onExit={(decision, navigate) => {
-        if (decision) inbox.receipt(active.p, decision)
-        clear()
-        if (navigate) {
-          overlay.closePopover()
-          inbox.showNative(active.p, true)
-          ctx.uiWorkspace.openSession(active.p.sessionId)
-        } else if (decision || !inbox.current(active.p)) {
-          overlay.focusHeading()
-        } else {
-          active.row.focus({ preventScroll: true })
-        }
-      }}
-    />
-  </>
+  return <Review
+    key={active.entryId}
+    ctx={ctx}
+    inbox={inbox}
+    t={t}
+    active={active}
+    onExit={(decision, navigate) => {
+      if (decision) inbox.receipt(active.p, decision)
+      clear()
+      if (navigate) {
+        overlay.closePopover()
+        inbox.showNative(active.p, true)
+        ctx.uiWorkspace.openSession(active.p.sessionId)
+      }
+    }}
+    focusHeading={overlay.focusHeading}
+  />
 }
 
 export function HubNotice({ t, hubAvailable }: PropsLocale<typeof NS> & { hubAvailable: ReadableSource<boolean> }) {

@@ -7,7 +7,10 @@
 适用于 DeepSeek Harness Web `0.3.0-rc.4`。
 需配合 `@miorin/dsh-activity-hub`（随 **列表模块化改良计划** 一并启用），并保留内置的审批与侧栏插件。
 
-在源码目录运行 `pnpm install` 完成构建，再从 **插件** > **添加插件** 选择本目录，也可用 `install_bundle` 安装。
+从源码构建时，先在 `../../packages/dsh-interaction-ui` 运行 `pnpm install --frozen-lockfile`，
+再在本插件目录运行同一命令。
+共享组件随客户端打包，无需单独安装到 DSH。
+从 **插件** > **添加插件** 选择本目录，也可用 `install_bundle` 安装。
 插件显示为 **侧栏待审批**，在插件列表中可以停用。
 
 点「提问」或「计划审阅」打开来源会话，在原生卡片中回答问题、查看完整计划或提出修改。

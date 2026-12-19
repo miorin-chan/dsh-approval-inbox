@@ -7,7 +7,9 @@ Collects tool approvals, questions and plan reviews across sessions in **Activit
 Built for DeepSeek Harness Web `0.3.0-rc.4`. Requires `@miorin/dsh-activity-hub` (installed together
 in **List Modular Improvement Plan**) alongside the built-in approval and sidebar plugins.
 
-Run `pnpm install` in the source checkout to build it.
+For source builds, run `pnpm install --frozen-lockfile` in `../../packages/dsh-interaction-ui` first,
+then in this checkout.
+The compiled client includes the shared UI.
 In **Plugins** > **Add plugin**, choose this directory or use `install_bundle` for it.
 The bundle appears as **Approval inbox**.
 Disable it in **Plugins** to unload it.
