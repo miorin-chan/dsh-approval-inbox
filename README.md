@@ -13,6 +13,9 @@ The bundle appears as **Approval inbox**.
 Disable it in **Plugins** to unload it.
 
 Open **Approvals** near the bottom of the sidebar, then select one request.
+When the sidebar is collapsed, use the count on the rail or at the top right of a narrow window.
+You can keep typing while the current session waits.
+A disclosure below the editor opens the native approval card.
 Check its source and tool. Choose **Reject** or **Allow once**, or press Escape to leave it pending.
 Click the session name for context.
 The list reflects the top pending interaction in each session visible to this client.
