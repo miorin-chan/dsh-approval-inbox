@@ -7,7 +7,7 @@ import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controlle
 import type { NS } from './locale.js'
 import type { Entry, Inbox, Request } from './inbox.js'
 import { Review, type Selection } from './review.js'
-import { styles } from './styles.js'
+import { approvalAccent, styles } from './styles.js'
 
 type Common = PropsLocale<typeof NS> & { ctx: Context, inbox: Inbox }
 type Props = Common & Pick<PropsRuntime<'sidebar.footer.action'>, 'wide' | 'useSessions' | 'useWorkspaces'>
@@ -44,7 +44,7 @@ export function CurrentApproval({ ctx, t, matched: p, renderFactorySlot, inbox }
     <style>{`
       [data-slot="conversation.composer"]:has(> .dai-native) > :has([data-slot="conversation.composer.bar"]) { display:contents!important }
       .dai-native { text-align:center; font:inherit; }
-      .dai-native > button { cursor:pointer; font:inherit; font-size:12px; background:none; border:0; padding:2px 8px; color:var(--dsw-alias-state-business-primary); }
+      .dai-native > button { cursor:pointer; font:inherit; font-size:12px; background:none; border:0; padding:2px 8px; color:${approvalAccent}; }
       .dai-native > button:hover { text-decoration:underline; }
       .dai-native > div { text-align:start; }
     `}</style>
