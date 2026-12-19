@@ -21,12 +21,13 @@ export interface ActivityItem {
   readonly receipt?: 'success' | 'error'
   readonly tooltip?: string
   readonly ariaHasPopup?: 'dialog' | 'menu'
+  readonly sessionId?: string
 }
 
 export interface ActivityActivateContext {
   readonly rowElement: HTMLButtonElement
   readonly event: MouseEvent
-  readonly surface: 'sidebar' | 'popover'
+  readonly surface: 'sidebar' | 'popover' | 'overlay'
   readonly closePopover: () => void
   readonly focusHeading: () => void
 }

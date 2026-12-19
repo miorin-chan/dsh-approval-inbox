@@ -101,6 +101,7 @@ function createApprovalFeed(
         receipt: receipt === 'allowed-once' ? 'success' : receipt === 'rejected' ? 'error' : undefined,
         tooltip: `${title}\n${sessionTitle}`,
         ariaHasPopup: 'dialog',
+        sessionId: p.sessionId,
       }
     })
     syncTimer(pendingCount > 0)
