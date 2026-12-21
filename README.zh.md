@@ -4,7 +4,6 @@
 
 在 **侧栏中控台**（`@miorin/dsh-activity-hub`）集中处理各会话的工具审批。
 
-适用于 DeepSeek Harness Web `0.3.0-rc.4`。
 需配合 `@miorin/dsh-activity-hub`（随 **列表模块化改良计划** 一并启用），并保留内置的审批与侧栏插件。
 
 从源码构建时，先在 `../../packages/dsh-interaction-ui` 运行 `pnpm install --frozen-lockfile`，
