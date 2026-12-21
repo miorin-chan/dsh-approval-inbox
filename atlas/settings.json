@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "owner": "@miorin/dsh-approval-inbox",
+  "items": [
+    {
+      "id": "inbox",
+      "control": "switch",
+      "title": {
+        "de": "Freigaben in der Seitenleiste",
+        "en": "Approval inbox",
+        "es": "Bandeja de aprobaciones",
+        "fr": "Demandes d’approbation",
+        "ja": "サイドバーの承認待ちリスト",
+        "pt": "Caixa de aprovações",
+        "ru": "Запросы на одобрение",
+        "zh": "侧栏待审批"
+      },
+      "joins": [
+        "@miorin/dsh-activity-hub#inbox"
+      ],
+      "options": [
+        {
+          "id": "on",
+          "label": {
+            "de": "Ein",
+            "en": "On",
+            "es": "Activado",
+            "fr": "Activé",
+            "ja": "オン",
+            "pt": "Ativado",
+            "ru": "Вкл.",
+            "zh": "开启"
+          },
+          "target": { "enabled": true },
+          "requires": [
+            {
+              "item": "@miorin/dsh-activity-hub#surface",
+              "option": "on"
+            }
+          ]
+        },
+        {
+          "id": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off",
+            "es": "Desactivado",
+            "fr": "Désactivé",
+            "ja": "オフ",
+            "pt": "Desativado",
+            "ru": "Выкл.",
+            "zh": "关闭"
+          },
+          "target": { "enabled": false }
+        }
+      ]
+    }
+  ]
+}
