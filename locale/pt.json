@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Caixa de aprovações",
-    "description": "Analise solicitações de ferramentas de todas as sessões na Central de atividades e escolha Rejeitar ou Permitir uma vez.",
-    "detail": "docs/DETAIL.md"
+    "description": "Analise na Central de atividades as solicitações de ferramentas de qualquer sessão e rejeite-as ou permita-as uma vez. Requer a Central de atividades."
   }
 }

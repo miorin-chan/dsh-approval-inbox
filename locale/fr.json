@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Demandes d’approbation",
-    "description": "Dans le Centre d’activité, examinez les demandes d’utilisation des outils de chaque session et refusez-les ou autorisez-les une fois.",
-    "detail": "docs/DETAIL.md"
+    "description": "Examinez dans le Centre d’activité les demandes d’outils de chaque session, puis refusez-les ou autorisez-les une fois. Nécessite le Centre d’activité."
   }
 }

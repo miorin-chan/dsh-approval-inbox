@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Approval inbox",
-    "description": "Review tool requests across sessions in Activity hub and choose Reject or Allow once.",
+    "description": "Review tool requests from any session in Activity hub, and reject them or allow them once. Requires Activity hub.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Bandeja de aprobaciones",
-    "description": "Revisa las solicitudes de herramientas de todas las sesiones en el Centro de actividad y recházalas o permítelas una vez.",
-    "detail": "docs/DETAIL.md"
+    "description": "Revise en el Centro de actividad las solicitudes de herramientas de cualquier sesión y recházelas o permítalas una vez. Requiere el Centro de actividad."
   }
 }

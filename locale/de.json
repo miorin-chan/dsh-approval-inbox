@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Freigaben in der Seitenleiste",
-    "description": "Tool-Anfragen aus allen Sitzungen in der Aktivitätszentrale prüfen und direkt ablehnen oder einmal zulassen.",
-    "detail": "docs/DETAIL.md"
+    "description": "Prüfen Sie Tool-Anfragen aller Sitzungen in der Aktivitätszentrale und lehnen Sie sie ab oder lassen Sie sie einmal zu. Erfordert die Aktivitätszentrale."
   }
 }
