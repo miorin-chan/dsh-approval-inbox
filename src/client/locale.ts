@@ -12,7 +12,7 @@ export const LABELS = {
     review: 'Allow this action?', sending: 'Submitting…',
     unavailable: 'Open the original session to see the full action.',
     hubRequiredTitle: 'Requires Activity hub',
-    hubRequiredHint: 'Enable Activity hub (@miorin/dsh-activity-hub) or install List Modular Improvement Plan to review tool requests in the sidebar. Native approval cards remain available in each session.',
+    hubRequiredHint: 'Enable Activity hub (@miorin/dsh-activity-hub) to review tool requests in the sidebar. Native approval cards remain available in each session.',
   },
   zh: {
     inbox: '待审批', kindTag: '审批', allow: '允许一次', reject: '拒绝', allowed: '已允许一次', rejected: '已拒绝',
@@ -22,7 +22,7 @@ export const LABELS = {
     review: '是否允许本次操作？', sending: '正在提交',
     unavailable: '请在来源会话中查看完整操作',
     hubRequiredTitle: '需要启用「侧栏中控台」',
-    hubRequiredHint: '启用「侧栏中控台」（@miorin/dsh-activity-hub）或安装「列表模块化改良计划」，即可在侧栏处理工具审批。各会话仍可使用原生审批卡。',
+    hubRequiredHint: '启用「侧栏中控台」（@miorin/dsh-activity-hub），即可在侧栏处理工具审批。各会话仍可使用原生审批卡。',
   },
   ja: {
     inbox: '承認待ち', kindTag: '承認', allow: '1 回だけ許可', reject: '拒否', allowed: '1 回だけ許可済み', rejected: '拒否済み',

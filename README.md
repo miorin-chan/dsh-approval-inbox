@@ -4,8 +4,8 @@
 
 Review tool approvals across sessions in **Activity hub** (`@miorin/dsh-activity-hub`).
 
-Requires `@miorin/dsh-activity-hub` (installed together in **List Modular Improvement Plan**)
-alongside the built-in approval and sidebar plugins.
+Requires `@miorin/dsh-activity-hub`, installed and enabled separately, alongside the built-in approval
+and sidebar plugins.
 
 For source builds, run `pnpm install --frozen-lockfile` in `../../packages/dsh-interaction-ui` first,
 then in this checkout.
