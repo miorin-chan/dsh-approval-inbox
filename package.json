@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-approval-inbox",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MIT",
   "description": "Review and answer pending tool approvals across sessions from the sidebar.",
   "type": "module",
