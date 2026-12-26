@@ -47,6 +47,9 @@ importers:
       '@deepseek-ai/dsh-session':
         specifier: 0.4.0-alpha.1
         version: 0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)(@deepseek-ai/dsh-llm@0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)(@deepseek-ai/dsh-error@0.4.0-alpha.1(@deepseek-ai/cordis@4.2.2-alpha.3)))
+      '@miorin/dsh-activity-bus':
+        specifier: 0.1.1
+        version: 0.1.1(react@19.3.1)
       '@miorin/dsh-interaction-ui':
         specifier: 0.1.0
         version: 0.1.0(react@19.3.1)
@@ -827,6 +830,15 @@ packages:
   '@js-temporal/polyfill@0.5.1':
     resolution: {integrity: sha512-hloP58zRVCRSpgDxmqCWJNlizAlUgJFqG2ypq79DCvyv9tHjRYMDOcPFjzfl/A1/YxDvRCZz8wvZvmapQnKwFQ==}
     engines: {node: '>=12'}
+
+  '@miorin/dsh-activity-bus@0.1.1':
+    resolution: {integrity: sha512-912mG2CFbeLJHTI3XMkWowTVyPSrrRiXMTVekh3IFgKJN+hFI/qoifF+RSq0AoC0G5WA6UtI70pDJqC9gvfr/A==}
+    engines: {node: ^22.18.0 || >=24.11.0}
+    peerDependencies:
+      react: ^18.3.0 || ^19.0.0
+    peerDependenciesMeta:
+      react:
+        optional: true
 
   '@miorin/dsh-interaction-ui@0.1.0':
     resolution: {integrity: sha512-VfOWqjoN6cchm5tILRrEsyoy95EHhpGZtPHKvMQm7K81VtuoKh8Pno6OIeizX6vD/Z8gG4eO2jhhzIDQNJF8Ag==}
@@ -1771,6 +1783,10 @@ snapshots:
   '@js-temporal/polyfill@0.5.1':
     dependencies:
       jsbi: 4.3.2
+
+  '@miorin/dsh-activity-bus@0.1.1(react@19.3.1)':
+    optionalDependencies:
+      react: 19.3.1
 
   '@miorin/dsh-interaction-ui@0.1.0(react@19.3.1)':
     dependencies:

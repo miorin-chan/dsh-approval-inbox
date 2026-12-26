@@ -8,11 +8,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import {
-  ACTIVITY_HUB_SERVICE,
-  isActivityHubV1,
-  type ActivityItem,
-  type ActivitySource,
-  type ReadableSource,
+  connectActivityHub,
+  createActivityHubBridge,
+  registerConditionalOrFallbackSource,
+} from '@miorin/dsh-activity-bus'
+import type {
+  ActivityItem,
+  ActivitySource,
+  ReadableSource,
 } from './hub-client.js'
 import { counter, createInbox, type Entry, type Inbox } from './inbox.js'
 import { LABELS, NS } from './locale.js'
@@ -159,8 +162,9 @@ function startBridge(ctx: Context, nextId: () => number, keepMounted: ReturnType
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
 
-  const hubAvailable = createStateSource(false)
-  ctx.effect(() => () => hubAvailable.dispose(), `${NS}: hub availability`)
+  const hubBridge = createActivityHubBridge()
+  const hubAvailable = hubBridge.available
+  ctx.effect(() => () => hubBridge.dispose(), `${NS}: hub availability`)
 
   // Mount the setup notice only while Activity hub is absent, so List Atlas
   // hides any empty settings disclosure chevron on this member when connected.
@@ -192,12 +196,10 @@ export function apply(ctx: Context): void {
   }, `${NS}: detail notice`)
 
   const nextId = counter()
-  ctx.inject([ACTIVITY_HUB_SERVICE] as never, (scope: Context) => {
-    const candidate: unknown = scope.get(ACTIVITY_HUB_SERVICE as never)
-    if (!isActivityHubV1(candidate)) return
-
-    scope.effect(() => {
-      hubAvailable.set(true)
+  connectActivityHub(ctx, {
+    label: `${NS}: activity hub bridge`,
+    onConnected(hub) {
+      const detach = hubBridge.attach(hub)
       const keepMounted = createStateSource(false)
       let bridge: ReturnType<typeof startBridge> | undefined
       let disposed = false
@@ -258,17 +260,15 @@ export function apply(ctx: Context): void {
         },
       }
       // Older hubs only deduplicate equal IDs, so reuse the former mixed source's key there.
-      const unregister = typeof candidate.registerConditionalSource === 'function'
-        ? candidate.registerConditionalSource(source, [NS])
-        : candidate.registerSource({ ...source, id: NS })
+      const unregister = registerConditionalOrFallbackSource(hub, source, [NS], NS)
 
       return () => {
         disposed = true
         unregister()
         stopBridge()
         keepMounted.dispose()
-        hubAvailable.set(false)
+        detach()
       }
-    }, `${NS}: activity hub bridge`)
+    },
   })
 }
