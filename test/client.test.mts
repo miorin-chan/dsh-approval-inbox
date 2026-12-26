@@ -1,30 +1,39 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
 import { test } from 'node:test'
+import {
+  assertEightLocaleParity,
+  createObservableSource,
+  createTestContext,
+  loadClientBundle,
+} from '@miorin/dsh-plugin-test-kit'
 import { createInbox, callArguments, operation } from '../src/client/inbox.ts'
 
-let registration: { id: string, factory: (req: (id: string) => unknown) => Record<string, unknown> }
-globalThis.window = { __ModuleLoader__: { load(entry) { registration = entry } } }
-await import('../client.js')
-assert.equal(registration.id, '@miorin/dsh-approval-inbox')
-const req = createRequire(import.meta.url)
-const plugin = registration.factory(id => {
-  assert.ok(!id.startsWith('@miorin/'), `development library was not bundled: ${id}`)
-  if (id !== '@deepseek-ai/dsh-client-ui-primitives') return req(id)
-  return { StateDot: () => null }
+const bundle = loadClientBundle(new URL('../client.js', import.meta.url), {
+  expectedId: '@miorin/dsh-approval-inbox',
+  primitiveOverrides: { StateDot: () => null },
 })
+const plugin = bundle.plugin
 
 function fixture() {
-  let map = new Map()
-  const listeners = new Set()
+  const inner = createObservableSource(new Map())
+  const listeners = new Set<() => void>()
   const source = {
-    getSnapshot: () => map,
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
+    getSnapshot: () => inner.getSnapshot(),
+    subscribe(fn: () => void) {
+      listeners.add(fn)
+      const unsubscribe = inner.subscribe(fn)
+      return () => {
+        listeners.delete(fn)
+        unsubscribe()
+      }
+    },
+    get listenerCount() {
+      return inner.listenerCount
+    },
   }
   const answers = []
   function publish(...entries) {
-    map = new Map(entries.map(p => [p.sessionId, p]))
-    for (const notify of listeners) notify()
+    inner.publish(new Map(entries.map(p => [p.sessionId, p])))
   }
   const request = (sessionId = 'a') => ({
     kind: 'approval', key: 'reusable', sessionId, callId: 'call', toolName: 'bash', answerable: true,
@@ -36,54 +45,30 @@ function fixture() {
 function mountPlugin(t, conditional = true, initiallySuppressed = false) {
   const f = fixture()
   const { source, listeners } = f
-  const effects = [], hubEffects = [], slots = new Map(), locales = new Map()
   const actions = []
   const registeredSources = new Map()
-  const sessionListeners = new Set()
-  const localeListeners = new Set()
-  let injectCallback
+  const sessionsList = createObservableSource({ byId: { a: { displayTitle: 'Alpha' } } })
+  const workspacesList = createObservableSource({ items: [{ title: 'Workspace', sessionIds: ['a'] }] })
+  const hubSurface = createObservableSource({ wide: true, popoverOpen: false, listVisible: true })
   assert.deepEqual(plugin.inject, ['locale', 'slots', 'sessions', 'workspaces', 'uiSession', 'uiWorkspace'])
-  plugin.apply({
-    uiSession: { pendingInteractions: source },
-    sessions: {
-      list: {
-        getSnapshot: () => ({ byId: { a: { displayTitle: 'Alpha' } } }),
-        subscribe(fn) { sessionListeners.add(fn); return () => sessionListeners.delete(fn) },
-      },
-    },
-    workspaces: {
-      list: {
-        getSnapshot: () => ({ items: [{ title: 'Workspace', sessionIds: ['a'] }] }),
-        subscribe: () => () => {},
-      },
-    },
-    uiWorkspace: { openSession(id) { actions.push(['open', id]) } },
-    effect(install) { effects.push(install()) },
-    inject(names, cb) {
-      assert.deepEqual(names, ['sidebarActivityHub'])
-      injectCallback = cb
-    },
-    locale: {
-      register(ns, labels) { locales.set(ns, labels); return () => locales.delete(ns) },
-      bind(ns) { return key => locales.get(ns)?.zh?.[key] ?? key },
-      resolveText: text => typeof text === 'string' ? text : text.zh ?? text.en ?? '',
-      getSnapshot: () => ({ active: 'zh', revision: 1 }),
-      subscribe(fn) { localeListeners.add(fn); return () => localeListeners.delete(fn) },
-    },
-    slots: {
-      inject: (_, install) => install(),
-      register(opts, render) { slots.set(opts.name, { opts, render }); return () => slots.delete(opts.name) },
+  const ctx = createTestContext({
+    activeLocale: 'zh',
+    services: {
+      uiSession: { pendingInteractions: source },
+      sessions: { list: sessionsList },
+      workspaces: { list: workspacesList },
+      uiWorkspace: { openSession(id) { actions.push(['open', id]) } },
     },
   })
+  plugin.apply(ctx)
 
-  const labels = locales.get('dsh-approval-inbox')
-  assert.equal(Object.keys(labels).length, 8)
+  const labels = ctx.locale.getNamespace('dsh-approval-inbox')
+  assertEightLocaleParity(labels)
   assert.equal('questionTag' in labels.en || 'planTag' in labels.en, false)
-  for (const locale of Object.values(labels)) assert.deepEqual(Object.keys(locale).sort(), Object.keys(labels.en).sort())
   // Without Activity hub, conversation.composer MUST NOT be intercepted.
-  assert.equal(slots.has('conversation.composer'), false)
-  assert.equal(slots.has('sidebar.footer.action'), false)
-  assert.equal(slots.get('plugins.bundle.config').opts.key, '@miorin/dsh-approval-inbox')
+  assert.equal(ctx.slots.has('conversation.composer'), false)
+  assert.equal(ctx.slots.has('sidebar.footer.action'), false)
+  assert.equal(ctx.slots.require('plugins.bundle.config').options.key, '@miorin/dsh-approval-inbox')
 
   // The hub subscribes only while the source is eligible.
   const sourceId = conditional ? 'dsh-approval-inbox.approval' : 'dsh-approval-inbox'
@@ -92,53 +77,50 @@ function mountPlugin(t, conditional = true, initiallySuppressed = false) {
   function suspend() {
     stop?.()
     stop = undefined
-    assert.equal(slots.has('conversation.composer'), false)
-    assert.equal(listeners.size + sessionListeners.size + localeListeners.size, 0)
+    assert.equal(ctx.slots.has('conversation.composer'), false)
+    assert.equal(listeners.size + sessionsList.listenerCount + ctx.locale.listenerCount, 0)
   }
   function install(src) {
     assert.equal(src.id, sourceId)
     assert.equal(registeredSources.size, 0)
-    assert.equal(listeners.size + sessionListeners.size + localeListeners.size, 0)
-    assert.equal(slots.has('conversation.composer'), false)
+    assert.equal(listeners.size + sessionsList.listenerCount + ctx.locale.listenerCount, 0)
+    assert.equal(ctx.slots.has('conversation.composer'), false)
     registeredSources.set(src.id, src)
     if (!initiallySuppressed) resume()
     return () => { suspend(); registeredSources.delete(src.id) }
   }
   const hubApi = {
     version: 1,
-    surface: { getSnapshot: () => ({ wide: true, popoverOpen: false, listVisible: true }), subscribe: () => () => {} },
+    surface: hubSurface,
     registerSource: conditional ? () => assert.fail('use conditional registration when available') : install,
     registerConditionalSource: conditional ? (src, suppressedBy) => {
       assert.deepEqual(suppressedBy, ['dsh-approval-inbox'])
       return install(src)
     } : undefined,
   }
-  const connect = () => injectCallback({
-    get: name => name === 'sidebarActivityHub' ? hubApi : undefined,
-    effect(install) { hubEffects.push(install()) },
-  })
+  const connect = () => { ctx.setService('sidebarActivityHub', hubApi) }
   const disconnect = () => {
-    for (const dispose of hubEffects.splice(0).reverse()) dispose()
-    assert.equal(slots.has('conversation.composer'), false)
-    assert.equal(slots.has('plugins.bundle.config'), true)
-    assert.equal(registeredSources.size + listeners.size + sessionListeners.size + localeListeners.size, 0)
+    ctx.removeService('sidebarActivityHub')
+    assert.equal(ctx.slots.has('conversation.composer'), false)
+    assert.equal(ctx.slots.has('plugins.bundle.config'), true)
+    assert.equal(registeredSources.size + listeners.size + sessionsList.listenerCount + ctx.locale.listenerCount, 0)
   }
   t.after(() => {
     disconnect()
-    for (const dispose of effects.reverse()) dispose()
-    assert.equal(slots.size + locales.size, 0)
+    ctx.disposeSync()
+    ctx.assertClean([source, sessionsList, workspacesList, hubSurface])
   })
   connect()
   const hubSource = registeredSources.get(sourceId)
   const activate = id => hubSource.onActivate(id, {
     event: { clientX: 0, clientY: 0, detail: 0 }, closePopover() { actions.push(['close']) },
   })
-  return { ...f, slots, hubSource, activate, actions, disconnect, connect, registeredSources, suspend, resume }
+  return { ...f, slots: ctx.slots, hubSource, activate, actions, disconnect, connect, registeredSources, suspend, resume }
 }
 
 test('only intercepts composer while Activity hub is live, with 8 locales and symmetric disposal', t => {
   const { slots, request, publish, hubSource } = mountPlugin(t)
-  const { select } = slots.get('conversation.composer').opts
+  const { select } = slots.require('conversation.composer').options
   assert.equal(slots.has('plugins.bundle.config'), false)
   const p = request('a')
   assert.equal(select({ pendingInteraction: p }), p)
@@ -159,7 +141,7 @@ test('only intercepts composer while Activity hub is live, with 8 locales and sy
 for (const conditional of [true, false]) {
   test(`${conditional ? 'conditional' : 'legacy'} registration only collects approvals, even after reconnect`, t => {
     const { slots, hubSource, request, publish, activate, actions, disconnect, connect, registeredSources } = mountPlugin(t, conditional)
-    const { select } = slots.get('conversation.composer').opts
+    const { select } = slots.require('conversation.composer').options
     const others = ['question', 'plan-review', 'unknown'].map((kind, i) => ({
       ...request(String(i)), kind,
       get questions() { assert.fail(`inspected ${kind}`) },
